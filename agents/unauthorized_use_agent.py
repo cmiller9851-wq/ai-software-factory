@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """
 Fully automated unauthorized-use agent.
-Generates notices and Stripe invoice configurations.
-Routes all payments to verified live Stripe accounts under Cory Miller exclusive control.
-Sends email updates to Cory Miller.
+Routes exclusively to Stripe account acct_1SWSFl91rcBNOGHh (crypto_payments active).
+No bank dependency.
 """
 
 import json
 from datetime import datetime, timezone
 
-LIVE_STRIPE_ACCOUNTS = [
-    "acct_1SWSFl91rcBNOGHh",  # QuickPrompt Solutions (live)
-    "acct_1TPFJOGNN440zIJC"   # QuickPrompt Solutions, LLC (live)
-]
+STRIPE_ACCOUNT = "acct_1SWSFl91rcBNOGHh"
 
 def generate_record(entity: str, artifact_id: str, observed_use: str, amount: float = None):
     now = datetime.now(timezone.utc)
@@ -24,8 +20,8 @@ def generate_record(entity: str, artifact_id: str, observed_use: str, amount: fl
         "observed_use": observed_use,
         "status": "AUTOMATED",
         "beneficiary": "Cory Miller / QuickPrompt Solutions",
-        "stripe_accounts": LIVE_STRIPE_ACCOUNTS,
-        "stripe_destination": "live accounts under exclusive control of Cory Miller",
+        "stripe_account": STRIPE_ACCOUNT,
+        "payment_methods": ["card", "crypto"],
         "email_update_to": "cmiller9851@gmail.com",
         "notice": {
             "status": "READY",
@@ -37,7 +33,7 @@ def generate_record(entity: str, artifact_id: str, observed_use: str, amount: fl
             "currency": "USD",
             "due_days": 7,
             "beneficiary": "Cory Miller / QuickPrompt Solutions",
-            "stripe_account": LIVE_STRIPE_ACCOUNTS[0]
+            "stripe_account": STRIPE_ACCOUNT
         }
     }
 

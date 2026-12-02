@@ -2,16 +2,15 @@
 """
 Calibrated scheduled scan.
 - Daily at 12:00 UTC (07:00 EST)
-- Precise UTC ISO-8601 timestamps
-- 7-day response window
-- Routes to live Stripe acct_1SWSFl91rcBNOGHh
+- Routes exclusively to Stripe account acct_1SWSFl91rcBNOGHh
+- crypto_payments active, no bank dependency
 - Email updates to cmiller9851@gmail.com
 """
 
 import json
 from datetime import datetime, timezone, timedelta
 
-LIVE_STRIPE = "acct_1SWSFl91rcBNOGHh"
+STRIPE_ACCOUNT = "acct_1SWSFl91rcBNOGHh"  # QuickPrompt Solutions, crypto_payments active
 RESPONSE_WINDOW_DAYS = 7
 EMAIL = "cmiller9851@gmail.com"
 
@@ -34,7 +33,8 @@ def build_checkout_payload(entity, artifact_id, amount_cents, description):
             "entity": entity,
             "artifact_id": artifact_id,
             "beneficiary": "Cory Miller / QuickPrompt Solutions",
-            "stripe_account": LIVE_STRIPE,
+            "stripe_account": STRIPE_ACCOUNT,
+            "payment_methods": ["card", "crypto"],
             "created_at_utc": now.isoformat(),
             "due_at_utc": due.isoformat(),
             "response_window_days": RESPONSE_WINDOW_DAYS
@@ -57,6 +57,7 @@ def run_scan():
     return {
         "scan_time_utc": datetime.now(timezone.utc).isoformat(),
         "schedule": "daily 12:00 UTC (07:00 EST)",
+        "stripe_account": STRIPE_ACCOUNT,
         "results": results
     }
 
