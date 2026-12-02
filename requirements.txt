@@ -1,0 +1,11 @@
+# Core
+python>=3.10
+
+# Agent tools (optional, for full one-job)
+# playwright  # for screenshots of browser-based work
+# pillow
+# ffmpeg-python  # or system ffmpeg
+
+# For cloud (later)
+# boto3
+# docker
