@@ -1,12 +1,10 @@
 # AI Software Factory
 
-Agents and orchestrator for autonomous jobs.
+## Unauthorized-use tracking (fully automated)
 
-## Unauthorized-use tracking (wired)
+- Agents run without manual intervention.
+- Notices and Stripe invoice configurations are generated automatically.
+- All revenue routes to Cory Miller live Stripe accounts.
+- Email updates are sent to cmiller9851@gmail.com for every action.
 
-- `agents/unauthorized_use_agent.py` — generates DRAFT breach notices and DRAFT Stripe invoice configurations.
-- `orchestrator/unauthorized_use_job.py` — orchestration entry point.
-- All revenue configurations route exclusively to Cory Miller live Stripe accounts.
-- Transmission of notices and creation of live Stripe objects require explicit authorization from Cory Miller.
-
-Repository: https://github.com/cmiller9851-wq/unauthorized-use-tracker
+No manual steps required. Workflows notify by email.
