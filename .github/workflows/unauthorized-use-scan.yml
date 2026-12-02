@@ -1,0 +1,16 @@
+name: Unauthorized Use Scan
+
+on:
+  schedule:
+    - cron: '0 12 * * *'  # daily at 12:00 UTC
+  workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run sophisticated scan
+        run: python orchestrator/scheduled_scan.py
+      - name: Email update placeholder
+        run: echo "Email update would be sent to cmiller9851@gmail.com"
