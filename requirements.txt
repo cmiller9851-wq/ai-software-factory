@@ -2,9 +2,9 @@
 python>=3.10
 
 # Agent tools (optional, for full one-job)
-# playwright  # for screenshots of browser-based work
-# pillow
-# ffmpeg-python  # or system ffmpeg
+# pillow          # enables real PNG screenshots in one_job.py
+# playwright      # for screenshots of browser-based work
+# ffmpeg-python   # or system ffmpeg for video generation
 
 # For cloud (later)
 # boto3
