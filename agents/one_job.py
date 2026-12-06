@@ -4,9 +4,16 @@ One Job Agent Template
 
 Runs a single coding task, captures logs, screenshots, and (optionally) video.
 This is the seed for the software factory.
+
+Improvements:
+- Structured logging with job context
+- Robust minimal valid PNG screenshot placeholder (no external deps)
+- Video generation that works with arbitrary screenshot filenames
+- Better error handling and artifact reporting
 """
 
 import argparse
+import base64
 import logging
 import os
 import subprocess
@@ -14,57 +21,117 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-# Setup logging
+# Minimal valid 1x1 transparent PNG (base64)
+MINIMAL_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+
+# Setup logging with more context
 LOG_DIR = Path("artifacts/logs")
 LOG_DIR.mkdir(parents=True, exist_ok=True)
-log_file = LOG_DIR / f"job_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
+job_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+log_file = LOG_DIR / f"job_{job_id}.log"
+
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
+    format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s",
     handlers=[
         logging.FileHandler(log_file),
         logging.StreamHandler()
     ]
 )
 logger = logging.getLogger("one_job")
+logger.info(f"Job ID: {job_id}")
 
-def take_screenshot(name: str):
-    """Placeholder for screenshot capture.
-    In a real cloud machine with a desktop, use scrot, ffmpeg, or Playwright.
+def take_screenshot(name: str) -> Path:
+    """Create a robust screenshot placeholder as a valid PNG.
+
+    In a real cloud machine with a desktop, replace this with:
+    - scrot / gnome-screenshot / ffmpeg x11grab
+    - Playwright page.screenshot()
+    - Pillow-based capture if available
     """
     screenshot_dir = Path("artifacts/screenshots")
     screenshot_dir.mkdir(parents=True, exist_ok=True)
-    path = screenshot_dir / f"{name}_{int(time.time())}.png"
-    # Example: subprocess.run(["scrot", str(path)], check=False)
-    # Or write a placeholder
-    path.write_text(f"Screenshot placeholder for {name} at {datetime.now()}")
-    logger.info(f"Screenshot saved: {path}")
+    timestamp = int(time.time())
+    path = screenshot_dir / f"{name}_{timestamp}.png"
+
+    try:
+        path.write_bytes(MINIMAL_PNG)
+        # Embed a tiny metadata comment in a sidecar for debugging
+        meta = screenshot_dir / f"{name}_{timestamp}.txt"
+        meta.write_text(
+            f"Screenshot placeholder for '{name}'\n"
+            f"Job ID: {job_id}\n"
+            f"Timestamp: {datetime.now().isoformat()}\n"
+            f"Note: Replace with real desktop capture in production.\n"
+        )
+        logger.info(f"Screenshot placeholder saved: {path} (valid PNG + metadata)")
+    except Exception as e:
+        logger.error(f"Failed to write screenshot placeholder: {e}")
+        # Fallback to text if binary write fails
+        path.with_suffix(".txt").write_text(f"Fallback screenshot for {name}: {e}")
+        return path.with_suffix(".txt")
+
     return path
 
-def generate_video():
-    """Turn screenshots into a short video using ffmpeg (if available)."""
-    screenshots = sorted(Path("artifacts/screenshots").glob("*.png"))
+def generate_video() -> Path | None:
+    """Turn screenshots into a short video using ffmpeg (if available).
+
+    Uses the concat demuxer so arbitrary filenames work.
+    """
+    screenshot_dir = Path("artifacts/screenshots")
+    screenshots = sorted(screenshot_dir.glob("*.png"))
     if len(screenshots) < 2:
-        logger.info("Not enough screenshots for video")
-        return None
-    video_path = Path("artifacts/videos") / f"job_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
-    video_path.parent.mkdir(parents=True, exist_ok=True)
-    # ffmpeg command (requires ffmpeg installed on the machine)
-    cmd = [
-        "ffmpeg", "-y", "-framerate", "1",
-        "-i", "artifacts/screenshots/screenshot_%03d.png",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        str(video_path)
-    ]
-    try:
-        subprocess.run(cmd, check=True, capture_output=True)
-        logger.info(f"Video generated: {video_path}")
-        return video_path
-    except Exception as e:
-        logger.warning(f"ffmpeg not available or failed: {e}")
+        logger.info("Not enough screenshots for video (need >=2)")
         return None
 
-def run_job(task: str):
+    video_dir = Path("artifacts/videos")
+    video_dir.mkdir(parents=True, exist_ok=True)
+    video_path = video_dir / f"job_{job_id}.mp4"
+
+    # Create a temporary concat list file
+    list_file = video_dir / "concat_list.txt"
+    try:
+        with list_file.open("w") as f:
+            for shot in screenshots:
+                # ffmpeg concat demuxer requires absolute or properly escaped paths
+                f.write(f"file '{shot.resolve()}'\n")
+                f.write("duration 1\n")  # 1 second per frame
+            # Repeat last file for proper duration
+            if screenshots:
+                f.write(f"file '{screenshots[-1].resolve()}'\n")
+
+        cmd = [
+            "ffmpeg", "-y",
+            "-f", "concat",
+            "-safe", "0",
+            "-i", str(list_file),
+            "-c:v", "libx264",
+            "-pix_fmt", "yuv420p",
+            "-r", "1",
+            str(video_path)
+        ]
+        result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        logger.info(f"Video generated: {video_path}")
+        if result.stderr:
+            logger.debug(f"ffmpeg stderr: {result.stderr[:500]}")
+        return video_path
+    except FileNotFoundError:
+        logger.warning("ffmpeg not found in PATH; skipping video generation")
+        return None
+    except subprocess.CalledProcessError as e:
+        logger.warning(f"ffmpeg failed (exit {e.returncode}): {e.stderr[:300] if e.stderr else 'no stderr'}")
+        return None
+    except Exception as e:
+        logger.warning(f"Video generation error: {e}")
+        return None
+    finally:
+        if list_file.exists():
+            list_file.unlink(missing_ok=True)
+
+def run_job(task: str) -> dict:
+    """Execute one coding job and return artifact paths."""
     logger.info(f"Starting job: {task}")
     take_screenshot("start")
 
@@ -76,28 +143,36 @@ def run_job(task: str):
     #
     # For now, a demo step:
     logger.info("Agent is thinking...")
-    time.sleep(1)
+    time.sleep(0.5)
     take_screenshot("thinking")
 
     logger.info("Agent is coding...")
-    # Simulate work
-    Path("artifacts/demo_output.md").write_text(f"# Job Result\n\nTask: {task}\n\nCompleted at {datetime.now()}\n")
+    output_path = Path("artifacts/demo_output.md")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        f"# Job Result\n\n"
+        f"**Task:** {task}\n\n"
+        f"**Job ID:** {job_id}\n\n"
+        f"**Completed at:** {datetime.now().isoformat()}\n"
+    )
     take_screenshot("coding")
 
     logger.info("Job complete")
     take_screenshot("done")
 
     video = generate_video()
-    logger.info(f"Logs: {log_file}")
-    if video:
-        logger.info(f"Video: {video}")
+    screenshots = list(Path("artifacts/screenshots").glob("*"))
 
-    return {
+    result = {
         "task": task,
+        "job_id": job_id,
         "log": str(log_file),
-        "screenshots": list(Path("artifacts/screenshots").glob("*")),
-        "video": str(video) if video else None
+        "screenshots": [str(p) for p in screenshots],
+        "video": str(video) if video else None,
+        "demo_output": str(output_path) if output_path.exists() else None,
     }
+    logger.info(f"Job finished. Artifacts: log={log_file}, screenshots={len(screenshots)}, video={'yes' if video else 'no'}")
+    return result
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run one AI coding agent job")
@@ -105,4 +180,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     result = run_job(args.task)
     print("\n=== JOB RESULT ===")
-    print(result)
+    for k, v in result.items():
+        print(f"{k}: {v}")

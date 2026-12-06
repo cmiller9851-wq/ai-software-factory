@@ -1,5 +1,25 @@
 # AI Software Factory
 
+You plan the release. The factory builds it.
+
+## Quick start
+
+```bash
+# Run one demo job
+python agents/one_job.py --task "Implement a health-check endpoint"
+
+# Run tests
+python -m unittest tests/test_one_job.py -v
+```
+
+Artifacts (logs, screenshots, optional video) land in `artifacts/`.
+
+## Structure
+
+- `agents/one_job.py` — single-job template (logging, screenshot placeholder, video)
+- `orchestrator/` — sketch of the multi-agent coordinator
+- `tests/` — unit tests for the agent helpers
+
 ## Unauthorized-use tracking (fully automated)
 
 - Agents run without manual intervention.
@@ -8,3 +28,7 @@
 - Email updates are sent to cmiller9851@gmail.com for every action.
 
 No manual steps required. Workflows notify by email.
+
+## Next
+
+See `agents/README.md` and `orchestrator/README.md` for extension points.
