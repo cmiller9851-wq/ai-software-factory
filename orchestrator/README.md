@@ -15,6 +15,24 @@ Manages the software factory loop:
 Start by running `agents/one_job.py` multiple times (or in parallel on different machines).
 Each run drops artifacts under `artifacts/`.
 
+### Simple in-memory queue
+
+`job_queue.py` provides a minimal FIFO queue that accepts a runner callable
+(e.g. `agents.one_job.run_job`) and collects results:
+
+```python
+from orchestrator.job_queue import SimpleJobQueue
+from agents.one_job import run_job
+
+q = SimpleJobQueue(runner=run_job)
+q.enqueue("Implement a health-check endpoint")
+q.enqueue("Add unit tests for the endpoint")
+results = q.run_all()
+```
+
+This is intentionally simple (no persistence, no isolation, no parallelism).
+Use it as a starting point for a real orchestrator.
+
 Next steps:
 1. Build a simple queue that assigns tasks to agent instances.
 2. Collect and index artifacts after each job.

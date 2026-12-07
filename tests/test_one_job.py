@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Simple unit tests for agents/one_job.py helpers."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ from unittest.mock import patch
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agents.one_job import take_screenshot, generate_video, MINIMAL_PNG
+from agents.one_job import take_screenshot, generate_video, MINIMAL_PNG, run_job
 
 
 class TestOneJob(unittest.TestCase):
@@ -23,11 +24,9 @@ class TestOneJob(unittest.TestCase):
         (os_chdir / "artifacts" / "videos").mkdir(parents=True, exist_ok=True)
         (os_chdir / "artifacts" / "logs").mkdir(parents=True, exist_ok=True)
         # Change to temp dir for the test
-        import os
         os.chdir(self.tmp.name)
 
     def tearDown(self):
-        import os
         os.chdir(self.orig_cwd)
         self.tmp.cleanup()
 
@@ -55,6 +54,25 @@ class TestOneJob(unittest.TestCase):
     def test_generate_video_insufficient_screenshots(self):
         result = generate_video()
         self.assertIsNone(result)
+
+    @patch("agents.one_job.time.sleep")
+    def test_run_job_returns_expected_structure(self, mock_sleep):
+        """run_job should produce a result dict with required keys and a demo output file."""
+        result = run_job("unit-test-task")
+        self.assertIsInstance(result, dict)
+        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output"):
+            self.assertIn(key, result)
+        self.assertEqual(result["task"], "unit-test-task")
+        self.assertTrue(result["job_id"])
+        self.assertTrue(Path(result["log"]).exists())
+        self.assertGreaterEqual(len(result["screenshots"]), 1)
+        # demo_output should exist
+        self.assertIsNotNone(result["demo_output"])
+        self.assertTrue(Path(result["demo_output"]).exists())
+        content = Path(result["demo_output"]).read_text()
+        self.assertIn("unit-test-task", content)
+        self.assertIn(result["job_id"], content)
+        mock_sleep.assert_called()
 
 
 if __name__ == "__main__":

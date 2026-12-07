@@ -6,7 +6,7 @@ Runs a single coding task, captures logs, screenshots, and (optionally) video.
 This is the seed for the software factory.
 
 Improvements:
-- Structured logging with job context
+- Structured logging with job context on every line (JobIdFilter)
 - Robust minimal valid PNG screenshot placeholder (no external deps)
 - Video generation that works with arbitrary screenshot filenames
 - Better error handling and artifact reporting
@@ -32,15 +32,24 @@ LOG_DIR.mkdir(parents=True, exist_ok=True)
 job_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 log_file = LOG_DIR / f"job_{job_id}.log"
 
+class JobIdFilter(logging.Filter):
+    """Inject job_id into every log record."""
+    def filter(self, record):
+        record.job_id = job_id
+        return True
+
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s",
+    format="%(asctime)s [%(levelname)s] [%(name)s] [job:%(job_id)s] %(message)s",
     handlers=[
         logging.FileHandler(log_file),
         logging.StreamHandler()
     ]
 )
 logger = logging.getLogger("one_job")
+logger.addFilter(JobIdFilter())
+# Also attach to root so child loggers inherit if needed
+logging.getLogger().addFilter(JobIdFilter())
 logger.info(f"Job ID: {job_id}")
 
 def take_screenshot(name: str) -> Path:
