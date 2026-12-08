@@ -8,6 +8,12 @@ You plan the release. The factory builds it.
 # Run one demo job
 python agents/one_job.py --task "Implement a health-check endpoint"
 
+# Solid-color screenshot placeholders (more visible)
+python agents/one_job.py --task "Add logging" --solid
+
+# JSON result output
+python agents/one_job.py --task "Write docs" --json
+
 # Run tests
 python -m unittest tests/test_one_job.py -v
 ```
@@ -16,9 +22,9 @@ Artifacts (logs, screenshots, optional video) land in `artifacts/`.
 
 ## Structure
 
-- `agents/one_job.py` — single-job template (logging, screenshot placeholder, video)
-- `orchestrator/` — sketch of the multi-agent coordinator
-- `tests/` — unit tests for the agent helpers
+- `agents/one_job.py` — single-job template (logging, screenshot placeholder, video, JSON output)
+- `orchestrator/` — sketch of the multi-agent coordinator (includes `summary()`)
+- `tests/` — unit tests for the agent helpers and queue
 
 ## Unauthorized-use tracking (fully automated)
 

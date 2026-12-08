@@ -7,9 +7,11 @@ Each agent is a self-contained job that runs on its own machine.
 The starter template for a single coding job. Features:
 
 - Structured logging with job ID and dual handlers (file + console)
-- Robust screenshot placeholder that writes a **valid minimal PNG** (plus metadata sidecar)
+- Robust screenshot placeholder that writes a **valid minimal PNG** or optional solid-color PNG (plus metadata sidecar)
 - Video generation via ffmpeg concat demuxer (works with arbitrary filenames)
-- Clear artifact reporting (logs, screenshots, optional video, demo output)
+- `--json` flag for machine-readable result output
+- `--solid` flag for more visible screenshot placeholders
+- Clear artifact reporting (logs, screenshots, optional video, demo output, success flag)
 
 ### Extending
 

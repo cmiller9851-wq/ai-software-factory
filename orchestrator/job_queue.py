@@ -4,6 +4,10 @@ Minimal in-memory job queue sketch for the AI Software Factory orchestrator.
 
 Demonstrates how the orchestrator can assign tasks to agent runs
 and collect results. Not production-ready (no persistence, no isolation).
+
+Additions:
+- summary() method for quick status reporting
+- success/failure counts
 """
 
 from collections import deque
@@ -37,6 +41,8 @@ class SimpleJobQueue:
         logger.info(f"Running task: {task}")
         try:
             result = self.runner(task)
+            if isinstance(result, dict):
+                result.setdefault("success", True)
             self.results.append(result)
             logger.info(f"Task completed: {task} -> job_id={result.get('job_id')}")
             return result
@@ -55,6 +61,18 @@ class SimpleJobQueue:
     def pending(self) -> int:
         return len(self.queue)
 
+    def summary(self) -> dict:
+        """Return a compact status summary of completed jobs."""
+        total = len(self.results)
+        succeeded = sum(1 for r in self.results if r.get("success", True) and "error" not in r)
+        failed = total - succeeded
+        return {
+            "pending": self.pending(),
+            "completed": total,
+            "succeeded": succeeded,
+            "failed": failed,
+        }
+
 
 if __name__ == "__main__":
     # Demo: wire to one_job (requires running from repo root or adjusting path)
@@ -69,5 +87,6 @@ if __name__ == "__main__":
     print(f"Pending: {q.pending()}")
     results = q.run_all()
     print(f"Completed {len(results)} jobs")
+    print(f"Summary: {q.summary()}")
     for r in results:
-        print(f"  - {r.get('task')} (job_id={r.get('job_id', 'N/A')})")
+        print(f"  - {r.get('task')} (job_id={r.get('job_id', 'N/A')}, success={r.get('success')})")

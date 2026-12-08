@@ -28,6 +28,7 @@ q = SimpleJobQueue(runner=run_job)
 q.enqueue("Implement a health-check endpoint")
 q.enqueue("Add unit tests for the endpoint")
 results = q.run_all()
+print(q.summary())  # pending / completed / succeeded / failed
 ```
 
 This is intentionally simple (no persistence, no isolation, no parallelism).
