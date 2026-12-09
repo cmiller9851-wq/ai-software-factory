@@ -17,7 +17,7 @@ Each run drops artifacts under `artifacts/`.
 
 ### Simple in-memory queue
 
-`job_queue.py` provides a minimal FIFO queue that accepts a runner callable
+`job_queue.py` provides a minimal FIFO queue that accepts a runner callable (with optional `max_retries`)
 (e.g. `agents.one_job.run_job`) and collects results:
 
 ```python

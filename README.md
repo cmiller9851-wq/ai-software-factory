@@ -9,16 +9,16 @@ You plan the release. The factory builds it.
 python agents/one_job.py --task "Implement a health-check endpoint"
 
 # Run tests
-python -m unittest tests/test_one_job.py -v
+python -m unittest tests/test_one_job.py tests/test_job_queue.py -v
 ```
 
 Artifacts (logs, screenshots, optional video) land in `artifacts/`.
 
 ## Structure
 
-- `agents/one_job.py` — single-job template (logging, screenshot placeholder, video)
-- `orchestrator/` — sketch of the multi-agent coordinator
-- `tests/` — unit tests for the agent helpers
+- `agents/one_job.py` — single-job template (structured logging, configurable level, validated PNG placeholder, video)
+- `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries)
+- `tests/` — unit tests for the agent helpers and job queue
 
 ## Unauthorized-use tracking (fully automated)
 

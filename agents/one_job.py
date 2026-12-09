@@ -7,7 +7,8 @@ This is the seed for the software factory.
 
 Improvements:
 - Structured logging with job context on every line (JobIdFilter)
-- Robust minimal valid PNG screenshot placeholder (no external deps)
+- Configurable log level via ONE_JOB_LOG_LEVEL env var
+- Robust minimal valid PNG screenshot placeholder with magic-byte validation
 - Video generation that works with arbitrary screenshot filenames
 - Better error handling and artifact reporting
 """
@@ -25,9 +26,10 @@ from pathlib import Path
 MINIMAL_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 # Setup logging with more context
-LOG_DIR = Path("artifacts/logs")
+LOG_DIR = Path("artifacts/logs").resolve()
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 job_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 log_file = LOG_DIR / f"job_{job_id}.log"
@@ -38,19 +40,25 @@ class JobIdFilter(logging.Filter):
         record.job_id = job_id
         return True
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] [%(name)s] [job:%(job_id)s] %(message)s",
-    handlers=[
-        logging.FileHandler(log_file),
-        logging.StreamHandler()
-    ]
-)
-logger = logging.getLogger("one_job")
-logger.addFilter(JobIdFilter())
-# Also attach to root so child loggers inherit if needed
-logging.getLogger().addFilter(JobIdFilter())
-logger.info(f"Job ID: {job_id}")
+def _setup_logging() -> logging.Logger:
+    level_name = os.environ.get("ONE_JOB_LOG_LEVEL", "INFO").upper()
+    level = getattr(logging, level_name, logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s [%(levelname)s] [%(name)s] [job:%(job_id)s] %(message)s",
+        handlers=[
+            logging.FileHandler(log_file),
+            logging.StreamHandler()
+        ],
+        force=True,  # allow reconfiguration in tests
+    )
+    logger = logging.getLogger("one_job")
+    logger.addFilter(JobIdFilter())
+    logging.getLogger().addFilter(JobIdFilter())
+    logger.info(f"Job ID: {job_id} | log level={level_name}")
+    return logger
+
+logger = _setup_logging()
 
 def take_screenshot(name: str) -> Path:
     """Create a robust screenshot placeholder as a valid PNG.
@@ -67,20 +75,26 @@ def take_screenshot(name: str) -> Path:
 
     try:
         path.write_bytes(MINIMAL_PNG)
+        # Validate magic bytes so we know we wrote a real PNG
+        written = path.read_bytes()
+        if not written.startswith(PNG_MAGIC):
+            raise ValueError("Written file does not start with PNG magic")
         # Embed a tiny metadata comment in a sidecar for debugging
         meta = screenshot_dir / f"{name}_{timestamp}.txt"
         meta.write_text(
             f"Screenshot placeholder for '{name}'\n"
             f"Job ID: {job_id}\n"
             f"Timestamp: {datetime.now().isoformat()}\n"
+            f"Size: {len(written)} bytes\n"
             f"Note: Replace with real desktop capture in production.\n"
         )
-        logger.info(f"Screenshot placeholder saved: {path} (valid PNG + metadata)")
+        logger.info(f"Screenshot placeholder saved: {path} ({len(written)} bytes, valid PNG + metadata)")
     except Exception as e:
         logger.error(f"Failed to write screenshot placeholder: {e}")
         # Fallback to text if binary write fails
-        path.with_suffix(".txt").write_text(f"Fallback screenshot for {name}: {e}")
-        return path.with_suffix(".txt")
+        fallback = path.with_suffix(".txt")
+        fallback.write_text(f"Fallback screenshot for {name}: {e}")
+        return fallback
 
     return path
 
@@ -179,6 +193,7 @@ def run_job(task: str) -> dict:
         "screenshots": [str(p) for p in screenshots],
         "video": str(video) if video else None,
         "demo_output": str(output_path) if output_path.exists() else None,
+        "success": True,
     }
     logger.info(f"Job finished. Artifacts: log={log_file}, screenshots={len(screenshots)}, video={'yes' if video else 'no'}")
     return result
