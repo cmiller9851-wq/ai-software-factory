@@ -8,8 +8,10 @@ This is the seed for the software factory.
 Improvements:
 - Structured logging with job context on every line (JobIdFilter)
 - Configurable log level via ONE_JOB_LOG_LEVEL env var
+- Configurable artifact root via ONE_JOB_ARTIFACTS_DIR env var
 - Robust minimal valid PNG screenshot placeholder with magic-byte validation
 - Video generation that works with arbitrary screenshot filenames
+- Exception-safe run_job that always returns a result dict (success=False on errors)
 - Better error handling and artifact reporting
 """
 
@@ -28,8 +30,11 @@ MINIMAL_PNG = base64.b64decode(
 )
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
+# Artifact root (configurable)
+ARTIFACTS_DIR = Path(os.environ.get("ONE_JOB_ARTIFACTS_DIR", "artifacts")).resolve()
+
 # Setup logging with more context
-LOG_DIR = Path("artifacts/logs").resolve()
+LOG_DIR = ARTIFACTS_DIR / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 job_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 log_file = LOG_DIR / f"job_{job_id}.log"
@@ -55,12 +60,12 @@ def _setup_logging() -> logging.Logger:
     logger = logging.getLogger("one_job")
     logger.addFilter(JobIdFilter())
     logging.getLogger().addFilter(JobIdFilter())
-    logger.info(f"Job ID: {job_id} | log level={level_name}")
+    logger.info(f"Job ID: {job_id} | log level={level_name} | artifacts={ARTIFACTS_DIR}")
     return logger
 
 logger = _setup_logging()
 
-def take_screenshot(name: str) -> Path:
+def take_screenshot(name: str) -> Path | None:
     """Create a robust screenshot placeholder as a valid PNG.
 
     In a real cloud machine with a desktop, replace this with:
@@ -68,7 +73,7 @@ def take_screenshot(name: str) -> Path:
     - Playwright page.screenshot()
     - Pillow-based capture if available
     """
-    screenshot_dir = Path("artifacts/screenshots")
+    screenshot_dir = ARTIFACTS_DIR / "screenshots"
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     timestamp = int(time.time())
     path = screenshot_dir / f"{name}_{timestamp}.png"
@@ -89,27 +94,31 @@ def take_screenshot(name: str) -> Path:
             f"Note: Replace with real desktop capture in production.\n"
         )
         logger.info(f"Screenshot placeholder saved: {path} ({len(written)} bytes, valid PNG + metadata)")
+        return path
     except Exception as e:
         logger.error(f"Failed to write screenshot placeholder: {e}")
         # Fallback to text if binary write fails
-        fallback = path.with_suffix(".txt")
-        fallback.write_text(f"Fallback screenshot for {name}: {e}")
-        return fallback
-
-    return path
+        try:
+            fallback = path.with_suffix(".txt")
+            fallback.write_text(f"Fallback screenshot for {name}: {e}")
+            logger.warning(f"Wrote text fallback: {fallback}")
+            return fallback
+        except Exception as e2:
+            logger.error(f"Fallback also failed: {e2}")
+            return None
 
 def generate_video() -> Path | None:
     """Turn screenshots into a short video using ffmpeg (if available).
 
     Uses the concat demuxer so arbitrary filenames work.
     """
-    screenshot_dir = Path("artifacts/screenshots")
+    screenshot_dir = ARTIFACTS_DIR / "screenshots"
     screenshots = sorted(screenshot_dir.glob("*.png"))
     if len(screenshots) < 2:
         logger.info("Not enough screenshots for video (need >=2)")
         return None
 
-    video_dir = Path("artifacts/videos")
+    video_dir = ARTIFACTS_DIR / "videos"
     video_dir.mkdir(parents=True, exist_ok=True)
     video_path = video_dir / f"job_{job_id}.mp4"
 
@@ -154,37 +163,49 @@ def generate_video() -> Path | None:
             list_file.unlink(missing_ok=True)
 
 def run_job(task: str) -> dict:
-    """Execute one coding job and return artifact paths."""
+    """Execute one coding job and return artifact paths.
+
+    Always returns a dict. Sets success=False if the agent logic raises.
+    """
     logger.info(f"Starting job: {task}")
     take_screenshot("start")
 
-    # === YOUR AGENT LOGIC GOES HERE ===
-    # Examples:
-    # - Use Claude Code / Codex CLI
-    # - Call an LLM API and apply patches
-    # - Run tests, commit, open PR
-    #
-    # For now, a demo step:
-    logger.info("Agent is thinking...")
-    time.sleep(0.5)
-    take_screenshot("thinking")
+    success = True
+    error_msg = None
+    output_path = ARTIFACTS_DIR / "demo_output.md"
 
-    logger.info("Agent is coding...")
-    output_path = Path("artifacts/demo_output.md")
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(
-        f"# Job Result\n\n"
-        f"**Task:** {task}\n\n"
-        f"**Job ID:** {job_id}\n\n"
-        f"**Completed at:** {datetime.now().isoformat()}\n"
-    )
-    take_screenshot("coding")
+    try:
+        # === YOUR AGENT LOGIC GOES HERE ===
+        # Examples:
+        # - Use Claude Code / Codex CLI
+        # - Call an LLM API and apply patches
+        # - Run tests, commit, open PR
+        #
+        # For now, a demo step:
+        logger.info("Agent is thinking...")
+        time.sleep(0.5)
+        take_screenshot("thinking")
 
-    logger.info("Job complete")
-    take_screenshot("done")
+        logger.info("Agent is coding...")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            f"# Job Result\n\n"
+            f"**Task:** {task}\n\n"
+            f"**Job ID:** {job_id}\n\n"
+            f"**Completed at:** {datetime.now().isoformat()}\n"
+        )
+        take_screenshot("coding")
+
+        logger.info("Job complete")
+        take_screenshot("done")
+    except Exception as e:
+        success = False
+        error_msg = str(e)
+        logger.exception(f"Job failed: {e}")
+        take_screenshot("error")
 
     video = generate_video()
-    screenshots = list(Path("artifacts/screenshots").glob("*"))
+    screenshots = list((ARTIFACTS_DIR / "screenshots").glob("*"))
 
     result = {
         "task": task,
@@ -193,9 +214,15 @@ def run_job(task: str) -> dict:
         "screenshots": [str(p) for p in screenshots],
         "video": str(video) if video else None,
         "demo_output": str(output_path) if output_path.exists() else None,
-        "success": True,
+        "success": success,
     }
-    logger.info(f"Job finished. Artifacts: log={log_file}, screenshots={len(screenshots)}, video={'yes' if video else 'no'}")
+    if error_msg:
+        result["error"] = error_msg
+
+    logger.info(
+        f"Job finished. success={success}, artifacts: log={log_file}, "
+        f"screenshots={len(screenshots)}, video={'yes' if video else 'no'}"
+    )
     return result
 
 if __name__ == "__main__":

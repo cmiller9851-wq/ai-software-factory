@@ -32,7 +32,7 @@ class TestOneJob(unittest.TestCase):
 
     def test_take_screenshot_creates_valid_png(self):
         path = take_screenshot("test_shot")
-        self.assertTrue(path.exists())
+        self.assertTrue(path is not None and path.exists())
         self.assertEqual(path.suffix, ".png")
         data = path.read_bytes()
         self.assertEqual(data, MINIMAL_PNG)
@@ -60,9 +60,10 @@ class TestOneJob(unittest.TestCase):
         """run_job should produce a result dict with required keys and a demo output file."""
         result = run_job("unit-test-task")
         self.assertIsInstance(result, dict)
-        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output"):
+        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output", "success"):
             self.assertIn(key, result)
         self.assertEqual(result["task"], "unit-test-task")
+        self.assertTrue(result["success"])
         self.assertTrue(result["job_id"])
         self.assertTrue(Path(result["log"]).exists())
         self.assertGreaterEqual(len(result["screenshots"]), 1)
@@ -73,6 +74,18 @@ class TestOneJob(unittest.TestCase):
         self.assertIn("unit-test-task", content)
         self.assertIn(result["job_id"], content)
         mock_sleep.assert_called()
+
+    @patch("agents.one_job.time.sleep", side_effect=RuntimeError("simulated agent failure"))
+    def test_run_job_handles_exceptions(self, mock_sleep):
+        """Exceptions in agent logic should yield success=False and still return artifacts."""
+        result = run_job("failing-task")
+        self.assertIsInstance(result, dict)
+        self.assertFalse(result["success"])
+        self.assertIn("error", result)
+        self.assertIn("simulated agent failure", result["error"])
+        self.assertTrue(Path(result["log"]).exists())
+        # Should still have captured at least the start screenshot
+        self.assertGreaterEqual(len(result["screenshots"]), 1)
 
 
 if __name__ == "__main__":

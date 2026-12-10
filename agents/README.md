@@ -8,8 +8,10 @@ The starter template for a single coding job. Features:
 
 - Structured logging with job ID and dual handlers (file + console)
 - Configurable log level via ONE_JOB_LOG_LEVEL env var
+- Configurable artifact root via ONE_JOB_ARTIFACTS_DIR env var (default: artifacts)
 - Robust screenshot placeholder that writes a **valid minimal PNG** (plus metadata sidecar, with magic-byte validation)
 - Video generation via ffmpeg concat demuxer (works with arbitrary filenames)
+- Exception-safe `run_job` that always returns a result dict (`success=False` on errors, with error message)
 - Clear artifact reporting (logs, screenshots, optional video, demo output)
 
 ### Extending
@@ -24,7 +26,7 @@ Replace the placeholder logic with:
 ## Scaling
 
 Copy this template for specialized agents (frontend, backend, tests, docs, review).
-The orchestrator assigns jobs and collects artifacts from `artifacts/`.
+The orchestrator assigns jobs and collects artifacts from `artifacts/` (or the configured root).
 
 ## Tests
 
