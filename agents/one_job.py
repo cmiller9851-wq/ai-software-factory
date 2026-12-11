@@ -13,6 +13,7 @@ Improvements:
 - Video generation that works with arbitrary screenshot filenames
 - Exception-safe run_job that always returns a result dict (success=False on errors)
 - Better error handling and artifact reporting
+- Richer metadata sidecar on screenshots for easier debugging
 """
 
 import argparse
@@ -84,23 +85,31 @@ def take_screenshot(name: str) -> Path | None:
         written = path.read_bytes()
         if not written.startswith(PNG_MAGIC):
             raise ValueError("Written file does not start with PNG magic")
+        if len(written) < 50:
+            raise ValueError(f"PNG too small ({len(written)} bytes)")
         # Embed a tiny metadata comment in a sidecar for debugging
         meta = screenshot_dir / f"{name}_{timestamp}.txt"
         meta.write_text(
             f"Screenshot placeholder for '{name}'\n"
             f"Job ID: {job_id}\n"
             f"Timestamp: {datetime.now().isoformat()}\n"
+            f"Unix: {timestamp}\n"
             f"Size: {len(written)} bytes\n"
+            f"Path: {path}\n"
             f"Note: Replace with real desktop capture in production.\n"
+            f"PNG magic verified: yes\n"
         )
-        logger.info(f"Screenshot placeholder saved: {path} ({len(written)} bytes, valid PNG + metadata)")
+        logger.info(
+            f"Screenshot placeholder saved: {path.name} "
+            f"({len(written)} bytes, valid PNG + metadata)"
+        )
         return path
     except Exception as e:
         logger.error(f"Failed to write screenshot placeholder: {e}")
         # Fallback to text if binary write fails
         try:
             fallback = path.with_suffix(".txt")
-            fallback.write_text(f"Fallback screenshot for {name}: {e}")
+            fallback.write_text(f"Fallback screenshot for {name}: {e}\nJob ID: {job_id}")
             logger.warning(f"Wrote text fallback: {fallback}")
             return fallback
         except Exception as e2:
@@ -220,7 +229,7 @@ def run_job(task: str) -> dict:
         result["error"] = error_msg
 
     logger.info(
-        f"Job finished. success={success}, artifacts: log={log_file}, "
+        f"Job finished. success={success}, artifacts: log={log_file.name}, "
         f"screenshots={len(screenshots)}, video={'yes' if video else 'no'}"
     )
     return result

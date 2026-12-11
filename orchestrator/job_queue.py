@@ -9,6 +9,7 @@ Improvements:
 - Optional max_retries with simple linear backoff logging
 - Explicit success flag on every result
 - Structured logging of queue depth
+- Compact summary() method for success rate and attempt counts
 """
 
 from collections import deque
@@ -89,6 +90,24 @@ class SimpleJobQueue:
     def pending(self) -> int:
         return len(self.queue)
 
+    def summary(self) -> dict:
+        """Return a compact status summary of completed jobs.
+
+        Useful for logging, dashboards, or deciding whether to continue the factory loop.
+        """
+        total = len(self.results)
+        succeeded = sum(1 for r in self.results if r.get("success"))
+        failed = total - succeeded
+        total_attempts = sum(r.get("attempts", 1) for r in self.results)
+        return {
+            "total_jobs": total,
+            "succeeded": succeeded,
+            "failed": failed,
+            "success_rate": round((succeeded / total), 3) if total else 0.0,
+            "total_attempts": total_attempts,
+            "pending": self.pending(),
+        }
+
 
 if __name__ == "__main__":
     # Demo: wire to one_job (requires running from repo root or adjusting path)
@@ -106,3 +125,4 @@ if __name__ == "__main__":
     for r in results:
         status = "OK" if r.get("success") else "FAIL"
         print(f"  - [{status}] {r.get('task')} (job_id={r.get('job_id', 'N/A')}, attempts={r.get('attempts', 1)})")
+    print("\nSummary:", q.summary())

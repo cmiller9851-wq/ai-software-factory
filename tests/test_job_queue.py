@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the orchestrator job queue (retry + success flags)."""
+"""Unit tests for the orchestrator job queue (retry + success flags + summary)."""
 
 import unittest
 from unittest.mock import Mock
@@ -50,6 +50,36 @@ class TestSimpleJobQueue(unittest.TestCase):
         results = q.run_all()
         self.assertEqual(len(results), 2)
         self.assertTrue(all(r["success"] for r in results))
+
+    def test_summary_empty(self):
+        runner = Mock()
+        q = SimpleJobQueue(runner=runner)
+        s = q.summary()
+        self.assertEqual(s["total_jobs"], 0)
+        self.assertEqual(s["succeeded"], 0)
+        self.assertEqual(s["failed"], 0)
+        self.assertEqual(s["success_rate"], 0.0)
+        self.assertEqual(s["total_attempts"], 0)
+        self.assertEqual(s["pending"], 0)
+
+    def test_summary_mixed_results(self):
+        runner = Mock(side_effect=[
+            {"success": True, "attempts": 1},
+            RuntimeError("fail"),
+            {"success": True},
+        ])
+        q = SimpleJobQueue(runner=runner, max_retries=1)
+        q.enqueue("good")
+        q.enqueue("bad")
+        q.enqueue("good2")
+        q.run_all()
+        s = q.summary()
+        self.assertEqual(s["total_jobs"], 3)
+        self.assertEqual(s["succeeded"], 2)
+        self.assertEqual(s["failed"], 1)
+        self.assertAlmostEqual(s["success_rate"], 0.667, places=2)
+        self.assertGreaterEqual(s["total_attempts"], 4)  # 1 + 2 + 1
+        self.assertEqual(s["pending"], 0)
 
 
 if __name__ == "__main__":
