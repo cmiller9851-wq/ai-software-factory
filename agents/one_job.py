@@ -14,6 +14,7 @@ Improvements:
 - Exception-safe run_job that always returns a result dict (success=False on errors)
 - Better error handling and artifact reporting
 - Richer metadata sidecar on screenshots for easier debugging
+- Job duration tracking (duration_seconds in result + logs)
 """
 
 import argparse
@@ -175,7 +176,9 @@ def run_job(task: str) -> dict:
     """Execute one coding job and return artifact paths.
 
     Always returns a dict. Sets success=False if the agent logic raises.
+    Includes duration_seconds for observability.
     """
+    start_time = time.perf_counter()
     logger.info(f"Starting job: {task}")
     take_screenshot("start")
 
@@ -213,6 +216,7 @@ def run_job(task: str) -> dict:
         logger.exception(f"Job failed: {e}")
         take_screenshot("error")
 
+    duration = round(time.perf_counter() - start_time, 3)
     video = generate_video()
     screenshots = list((ARTIFACTS_DIR / "screenshots").glob("*"))
 
@@ -224,12 +228,13 @@ def run_job(task: str) -> dict:
         "video": str(video) if video else None,
         "demo_output": str(output_path) if output_path.exists() else None,
         "success": success,
+        "duration_seconds": duration,
     }
     if error_msg:
         result["error"] = error_msg
 
     logger.info(
-        f"Job finished. success={success}, artifacts: log={log_file.name}, "
+        f"Job finished. success={success}, duration={duration}s, artifacts: log={log_file.name}, "
         f"screenshots={len(screenshots)}, video={'yes' if video else 'no'}"
     )
     return result

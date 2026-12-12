@@ -10,6 +10,7 @@ Improvements:
 - Explicit success flag on every result
 - Structured logging of queue depth
 - Compact summary() method for success rate and attempt counts
+- failed_jobs() helper to retrieve failed results for inspection or re-enqueue
 """
 
 from collections import deque
@@ -90,6 +91,13 @@ class SimpleJobQueue:
     def pending(self) -> int:
         return len(self.queue)
 
+    def failed_jobs(self) -> list[dict]:
+        """Return the list of results where success is False.
+
+        Useful for inspection, alerting, or re-enqueuing failed tasks.
+        """
+        return [r for r in self.results if not r.get("success", True)]
+
     def summary(self) -> dict:
         """Return a compact status summary of completed jobs.
 
@@ -99,6 +107,8 @@ class SimpleJobQueue:
         succeeded = sum(1 for r in self.results if r.get("success"))
         failed = total - succeeded
         total_attempts = sum(r.get("attempts", 1) for r in self.results)
+        durations = [r.get("duration_seconds") for r in self.results if isinstance(r.get("duration_seconds"), (int, float))]
+        avg_duration = round(sum(durations) / len(durations), 3) if durations else None
         return {
             "total_jobs": total,
             "succeeded": succeeded,
@@ -106,6 +116,7 @@ class SimpleJobQueue:
             "success_rate": round((succeeded / total), 3) if total else 0.0,
             "total_attempts": total_attempts,
             "pending": self.pending(),
+            "avg_duration_seconds": avg_duration,
         }
 
 
@@ -126,3 +137,4 @@ if __name__ == "__main__":
         status = "OK" if r.get("success") else "FAIL"
         print(f"  - [{status}] {r.get('task')} (job_id={r.get('job_id', 'N/A')}, attempts={r.get('attempts', 1)})")
     print("\nSummary:", q.summary())
+    print("Failed jobs:", q.failed_jobs())
