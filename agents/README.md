@@ -12,6 +12,7 @@ The starter template for a single coding job. Features:
 - Robust screenshot placeholder that writes a **valid minimal PNG** (plus metadata sidecar, with magic-byte validation)
 - Video generation via ffmpeg concat demuxer (works with arbitrary filenames)
 - Exception-safe `run_job` that always returns a result dict (`success=False` on errors, with error message)
+- Job duration tracking (`duration_seconds` in the result dict and logs)
 - Clear artifact reporting (logs, screenshots, optional video, demo output)
 
 ### Extending

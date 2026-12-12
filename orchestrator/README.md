@@ -18,7 +18,10 @@ Each run drops artifacts under `artifacts/`.
 ### Simple in-memory queue
 
 `job_queue.py` provides a minimal FIFO queue that accepts a runner callable (with optional `max_retries`)
-(e.g. `agents.one_job.run_job`) and collects results. It also exposes a `summary()` method:
+(e.g. `agents.one_job.run_job`) and collects results. It exposes:
+
+- `summary()` — compact status (counts, success rate, attempts, optional average duration)
+- `failed_jobs()` — list of results where success is False (for inspection or re-enqueue)
 
 ```python
 from orchestrator.job_queue import SimpleJobQueue
@@ -29,7 +32,8 @@ q.enqueue("Implement a health-check endpoint")
 q.enqueue("Add unit tests for the endpoint")
 results = q.run_all()
 print(q.summary())
-# {'total_jobs': 2, 'succeeded': 2, 'failed': 0, 'success_rate': 1.0, 'total_attempts': 2, 'pending': 0}
+# {'total_jobs': 2, 'succeeded': 2, 'failed': 0, 'success_rate': 1.0, 'total_attempts': 2, 'pending': 0, 'avg_duration_seconds': ...}
+print(q.failed_jobs())  # []
 ```
 
 This is intentionally simple (no persistence, no isolation, no parallelism).

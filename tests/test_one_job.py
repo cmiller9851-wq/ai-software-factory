@@ -60,7 +60,7 @@ class TestOneJob(unittest.TestCase):
         """run_job should produce a result dict with required keys and a demo output file."""
         result = run_job("unit-test-task")
         self.assertIsInstance(result, dict)
-        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output", "success"):
+        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output", "success", "duration_seconds"):
             self.assertIn(key, result)
         self.assertEqual(result["task"], "unit-test-task")
         self.assertTrue(result["success"])
@@ -73,6 +73,8 @@ class TestOneJob(unittest.TestCase):
         content = Path(result["demo_output"]).read_text()
         self.assertIn("unit-test-task", content)
         self.assertIn(result["job_id"], content)
+        self.assertIsInstance(result["duration_seconds"], (int, float))
+        self.assertGreaterEqual(result["duration_seconds"], 0)
         mock_sleep.assert_called()
 
     @patch("agents.one_job.time.sleep", side_effect=RuntimeError("simulated agent failure"))
@@ -86,6 +88,8 @@ class TestOneJob(unittest.TestCase):
         self.assertTrue(Path(result["log"]).exists())
         # Should still have captured at least the start screenshot
         self.assertGreaterEqual(len(result["screenshots"]), 1)
+        self.assertIn("duration_seconds", result)
+        self.assertGreaterEqual(result["duration_seconds"], 0)
 
 
 if __name__ == "__main__":

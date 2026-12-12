@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the orchestrator job queue (retry + success flags + summary)."""
+"""Unit tests for the orchestrator job queue (retry + success flags + summary + failed_jobs)."""
 
 import unittest
 from unittest.mock import Mock
@@ -61,12 +61,13 @@ class TestSimpleJobQueue(unittest.TestCase):
         self.assertEqual(s["success_rate"], 0.0)
         self.assertEqual(s["total_attempts"], 0)
         self.assertEqual(s["pending"], 0)
+        self.assertIsNone(s["avg_duration_seconds"])
 
     def test_summary_mixed_results(self):
         runner = Mock(side_effect=[
-            {"success": True, "attempts": 1},
+            {"success": True, "attempts": 1, "duration_seconds": 1.2},
             RuntimeError("fail"),
-            {"success": True},
+            {"success": True, "duration_seconds": 0.8},
         ])
         q = SimpleJobQueue(runner=runner, max_retries=1)
         q.enqueue("good")
@@ -80,6 +81,22 @@ class TestSimpleJobQueue(unittest.TestCase):
         self.assertAlmostEqual(s["success_rate"], 0.667, places=2)
         self.assertGreaterEqual(s["total_attempts"], 4)  # 1 + 2 + 1
         self.assertEqual(s["pending"], 0)
+        self.assertIsNotNone(s["avg_duration_seconds"])
+
+    def test_failed_jobs_returns_only_failures(self):
+        runner = Mock(side_effect=[
+            {"success": True},
+            RuntimeError("boom"),
+            {"success": False, "error": "explicit"},
+        ])
+        q = SimpleJobQueue(runner=runner, max_retries=0)
+        q.enqueue("ok")
+        q.enqueue("fail1")
+        q.enqueue("fail2")
+        q.run_all()
+        failed = q.failed_jobs()
+        self.assertEqual(len(failed), 2)
+        self.assertTrue(all(not r.get("success", True) for r in failed))
 
 
 if __name__ == "__main__":
