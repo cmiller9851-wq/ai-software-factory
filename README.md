@@ -21,7 +21,7 @@ Each job result includes `duration_seconds` for basic observability.
 ## Structure
 
 - `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking)
-- `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries, summary, and failed_jobs helper)
+- `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries, summary, failed_jobs helper, and reenqueue_failed)
 - `tests/` — unit tests for the agent helpers and job queue
 
 ## Unauthorized-use tracking (fully automated)
