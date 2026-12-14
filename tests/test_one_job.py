@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import json
 
 # Import after potential path setup
 import sys
@@ -23,6 +24,7 @@ class TestOneJob(unittest.TestCase):
         (os_chdir / "artifacts" / "screenshots").mkdir(parents=True, exist_ok=True)
         (os_chdir / "artifacts" / "videos").mkdir(parents=True, exist_ok=True)
         (os_chdir / "artifacts" / "logs").mkdir(parents=True, exist_ok=True)
+        (os_chdir / "artifacts" / "results").mkdir(parents=True, exist_ok=True)
         # Change to temp dir for the test
         os.chdir(self.tmp.name)
 
@@ -31,7 +33,9 @@ class TestOneJob(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_take_screenshot_creates_valid_png(self):
-        path = take_screenshot("test_shot")
+        import logging
+        logger = logging.getLogger("test")
+        path = take_screenshot("test_shot", "testjob123", logger)
         self.assertTrue(path is not None and path.exists())
         self.assertEqual(path.suffix, ".png")
         data = path.read_bytes()
@@ -41,18 +45,23 @@ class TestOneJob(unittest.TestCase):
         self.assertTrue(meta.exists())
         content = meta.read_text()
         self.assertIn("test_shot", content)
+        self.assertIn("testjob123", content)
 
     def test_generate_video_no_ffmpeg(self):
+        import logging
+        logger = logging.getLogger("test")
         # Create two dummy screenshots
         d = Path("artifacts/screenshots")
         (d / "a.png").write_bytes(MINIMAL_PNG)
         (d / "b.png").write_bytes(MINIMAL_PNG)
         with patch("subprocess.run", side_effect=FileNotFoundError("ffmpeg")):
-            result = generate_video()
+            result = generate_video("testjob", logger)
             self.assertIsNone(result)
 
     def test_generate_video_insufficient_screenshots(self):
-        result = generate_video()
+        import logging
+        logger = logging.getLogger("test")
+        result = generate_video("testjob", logger)
         self.assertIsNone(result)
 
     @patch("agents.one_job.time.sleep")
@@ -77,6 +86,15 @@ class TestOneJob(unittest.TestCase):
         self.assertGreaterEqual(result["duration_seconds"], 0)
         mock_sleep.assert_called()
 
+        # result.json should exist and match
+        self.assertIn("result_json", result)
+        rj = Path(result["result_json"])
+        self.assertTrue(rj.exists())
+        loaded = json.loads(rj.read_text())
+        self.assertEqual(loaded["task"], "unit-test-task")
+        self.assertEqual(loaded["job_id"], result["job_id"])
+        self.assertTrue(loaded["success"])
+
     @patch("agents.one_job.time.sleep", side_effect=RuntimeError("simulated agent failure"))
     def test_run_job_handles_exceptions(self, mock_sleep):
         """Exceptions in agent logic should yield success=False and still return artifacts."""
@@ -90,6 +108,10 @@ class TestOneJob(unittest.TestCase):
         self.assertGreaterEqual(len(result["screenshots"]), 1)
         self.assertIn("duration_seconds", result)
         self.assertGreaterEqual(result["duration_seconds"], 0)
+
+        # result.json still written on failure
+        self.assertIn("result_json", result)
+        self.assertTrue(Path(result["result_json"]).exists())
 
 
 if __name__ == "__main__":

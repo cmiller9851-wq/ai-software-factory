@@ -15,10 +15,13 @@ Improvements:
 - Better error handling and artifact reporting
 - Richer metadata sidecar on screenshots for easier debugging
 - Job duration tracking (duration_seconds in result + logs)
+- Per-run unique job_id (not fixed at import time)
+- Machine-readable result.json written for each job (easy for orchestrators to index)
 """
 
 import argparse
 import base64
+import json
 import logging
 import os
 import subprocess
@@ -35,21 +38,31 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # Artifact root (configurable)
 ARTIFACTS_DIR = Path(os.environ.get("ONE_JOB_ARTIFACTS_DIR", "artifacts")).resolve()
 
-# Setup logging with more context
-LOG_DIR = ARTIFACTS_DIR / "logs"
-LOG_DIR.mkdir(parents=True, exist_ok=True)
-job_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-log_file = LOG_DIR / f"job_{job_id}.log"
 
 class JobIdFilter(logging.Filter):
-    """Inject job_id into every log record."""
+    """Inject current job_id into every log record."""
+    def __init__(self, job_id: str):
+        super().__init__()
+        self.job_id = job_id
+
     def filter(self, record):
-        record.job_id = job_id
+        record.job_id = self.job_id
         return True
 
-def _setup_logging() -> logging.Logger:
+
+def _setup_logging(job_id: str) -> tuple[logging.Logger, Path]:
+    LOG_DIR = ARTIFACTS_DIR / "logs"
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_file = LOG_DIR / f"job_{job_id}.log"
+
     level_name = os.environ.get("ONE_JOB_LOG_LEVEL", "INFO").upper()
     level = getattr(logging, level_name, logging.INFO)
+
+    # Remove any existing handlers to avoid duplicates in tests / multi-run
+    root = logging.getLogger()
+    for h in list(root.handlers):
+        root.removeHandler(h)
+
     logging.basicConfig(
         level=level,
         format="%(asctime)s [%(levelname)s] [%(name)s] [job:%(job_id)s] %(message)s",
@@ -57,17 +70,23 @@ def _setup_logging() -> logging.Logger:
             logging.FileHandler(log_file),
             logging.StreamHandler()
         ],
-        force=True,  # allow reconfiguration in tests
+        force=True,
     )
     logger = logging.getLogger("one_job")
-    logger.addFilter(JobIdFilter())
-    logging.getLogger().addFilter(JobIdFilter())
+    # Clear previous filters
+    for f in list(logger.filters):
+        logger.removeFilter(f)
+    for f in list(root.filters):
+        root.removeFilter(f)
+
+    filt = JobIdFilter(job_id)
+    logger.addFilter(filt)
+    root.addFilter(filt)
     logger.info(f"Job ID: {job_id} | log level={level_name} | artifacts={ARTIFACTS_DIR}")
-    return logger
+    return logger, log_file
 
-logger = _setup_logging()
 
-def take_screenshot(name: str) -> Path | None:
+def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | None:
     """Create a robust screenshot placeholder as a valid PNG.
 
     In a real cloud machine with a desktop, replace this with:
@@ -117,7 +136,8 @@ def take_screenshot(name: str) -> Path | None:
             logger.error(f"Fallback also failed: {e2}")
             return None
 
-def generate_video() -> Path | None:
+
+def generate_video(job_id: str, logger: logging.Logger) -> Path | None:
     """Turn screenshots into a short video using ffmpeg (if available).
 
     Uses the concat demuxer so arbitrary filenames work.
@@ -172,15 +192,21 @@ def generate_video() -> Path | None:
         if list_file.exists():
             list_file.unlink(missing_ok=True)
 
+
 def run_job(task: str) -> dict:
     """Execute one coding job and return artifact paths.
 
     Always returns a dict. Sets success=False if the agent logic raises.
     Includes duration_seconds for observability.
+    Writes a machine-readable result.json for easy indexing by orchestrators.
     """
+    # Unique job ID per run (not fixed at import)
+    job_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    logger, log_file = _setup_logging(job_id)
+
     start_time = time.perf_counter()
     logger.info(f"Starting job: {task}")
-    take_screenshot("start")
+    take_screenshot("start", job_id, logger)
 
     success = True
     error_msg = None
@@ -196,7 +222,7 @@ def run_job(task: str) -> dict:
         # For now, a demo step:
         logger.info("Agent is thinking...")
         time.sleep(0.5)
-        take_screenshot("thinking")
+        take_screenshot("thinking", job_id, logger)
 
         logger.info("Agent is coding...")
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -206,18 +232,18 @@ def run_job(task: str) -> dict:
             f"**Job ID:** {job_id}\n\n"
             f"**Completed at:** {datetime.now().isoformat()}\n"
         )
-        take_screenshot("coding")
+        take_screenshot("coding", job_id, logger)
 
         logger.info("Job complete")
-        take_screenshot("done")
+        take_screenshot("done", job_id, logger)
     except Exception as e:
         success = False
         error_msg = str(e)
         logger.exception(f"Job failed: {e}")
-        take_screenshot("error")
+        take_screenshot("error", job_id, logger)
 
     duration = round(time.perf_counter() - start_time, 3)
-    video = generate_video()
+    video = generate_video(job_id, logger)
     screenshots = list((ARTIFACTS_DIR / "screenshots").glob("*"))
 
     result = {
@@ -233,11 +259,23 @@ def run_job(task: str) -> dict:
     if error_msg:
         result["error"] = error_msg
 
+    # Write machine-readable result for orchestrators
+    results_dir = ARTIFACTS_DIR / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    result_path = results_dir / f"job_{job_id}.json"
+    try:
+        result_path.write_text(json.dumps(result, indent=2))
+        logger.info(f"Wrote result.json: {result_path.name}")
+        result["result_json"] = str(result_path)
+    except Exception as e:
+        logger.warning(f"Could not write result.json: {e}")
+
     logger.info(
         f"Job finished. success={success}, duration={duration}s, artifacts: log={log_file.name}, "
         f"screenshots={len(screenshots)}, video={'yes' if video else 'no'}"
     )
     return result
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run one AI coding agent job")

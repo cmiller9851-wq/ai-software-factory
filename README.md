@@ -12,15 +12,15 @@ python agents/one_job.py --task "Implement a health-check endpoint"
 python -m unittest tests/test_one_job.py tests/test_job_queue.py -v
 ```
 
-Artifacts (logs, screenshots, optional video) land in `artifacts/` by default.
+Artifacts (logs, screenshots, optional video, machine-readable result.json) land in `artifacts/` by default.
 Override the root with the `ONE_JOB_ARTIFACTS_DIR` environment variable.
 Log level can be set with `ONE_JOB_LOG_LEVEL` (default INFO).
 
-Each job result includes `duration_seconds` for basic observability.
+Each job result includes `duration_seconds` for basic observability and a `results/job_<id>.json` file for easy indexing by orchestrators.
 
 ## Structure
 
-- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking)
+- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking, per-run job IDs, result.json)
 - `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries, summary, and failed_jobs helper)
 - `tests/` — unit tests for the agent helpers and job queue
 

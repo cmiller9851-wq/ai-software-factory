@@ -13,7 +13,9 @@ The starter template for a single coding job. Features:
 - Video generation via ffmpeg concat demuxer (works with arbitrary filenames)
 - Exception-safe `run_job` that always returns a result dict (`success=False` on errors, with error message)
 - Job duration tracking (`duration_seconds` in the result dict and logs)
-- Clear artifact reporting (logs, screenshots, optional video, demo output)
+- Per-run unique `job_id` (generated at the start of each call, not at import time)
+- Machine-readable `results/job_<id>.json` written for every job (success or failure) so orchestrators can index artifacts without parsing logs
+- Clear artifact reporting (logs, screenshots, optional video, demo output, result.json)
 
 ### Extending
 
