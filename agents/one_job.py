@@ -10,13 +10,15 @@ Improvements:
 - Configurable log level via ONE_JOB_LOG_LEVEL env var
 - Configurable artifact root via ONE_JOB_ARTIFACTS_DIR env var
 - Robust minimal valid PNG screenshot placeholder with magic-byte validation
-- Video generation that works with arbitrary screenshot filenames
+- Screenshot filenames include job_id for isolation across concurrent/sequential runs
+- Video generation only uses screenshots belonging to the current job_id
 - Exception-safe run_job that always returns a result dict (success=False on errors)
 - Better error handling and artifact reporting
 - Richer metadata sidecar on screenshots for easier debugging
 - Job duration tracking (duration_seconds in result + logs)
 - Per-run unique job_id (not fixed at import time)
 - Machine-readable result.json written for each job (easy for orchestrators to index)
+- artifacts_dir included in every result for easier orchestration
 """
 
 import argparse
@@ -89,6 +91,7 @@ def _setup_logging(job_id: str) -> tuple[logging.Logger, Path]:
 def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | None:
     """Create a robust screenshot placeholder as a valid PNG.
 
+    Filename includes job_id so concurrent or sequential jobs never mix artifacts.
     In a real cloud machine with a desktop, replace this with:
     - scrot / gnome-screenshot / ffmpeg x11grab
     - Playwright page.screenshot()
@@ -97,7 +100,8 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
     screenshot_dir = ARTIFACTS_DIR / "screenshots"
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     timestamp = int(time.time())
-    path = screenshot_dir / f"{name}_{timestamp}.png"
+    # Include job_id so generate_video and result collection can isolate by job
+    path = screenshot_dir / f"{job_id}_{name}_{timestamp}.png"
 
     try:
         path.write_bytes(MINIMAL_PNG)
@@ -108,7 +112,7 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
         if len(written) < 50:
             raise ValueError(f"PNG too small ({len(written)} bytes)")
         # Embed a tiny metadata comment in a sidecar for debugging
-        meta = screenshot_dir / f"{name}_{timestamp}.txt"
+        meta = screenshot_dir / f"{job_id}_{name}_{timestamp}.txt"
         meta.write_text(
             f"Screenshot placeholder for '{name}'\n"
             f"Job ID: {job_id}\n"
@@ -140,12 +144,15 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
 def generate_video(job_id: str, logger: logging.Logger) -> Path | None:
     """Turn screenshots into a short video using ffmpeg (if available).
 
+    Only uses screenshots whose filename starts with the current job_id
+    so previous or concurrent jobs do not pollute the video.
     Uses the concat demuxer so arbitrary filenames work.
     """
     screenshot_dir = ARTIFACTS_DIR / "screenshots"
-    screenshots = sorted(screenshot_dir.glob("*.png"))
+    # Isolate to current job only
+    screenshots = sorted(screenshot_dir.glob(f"{job_id}_*.png"))
     if len(screenshots) < 2:
-        logger.info("Not enough screenshots for video (need >=2)")
+        logger.info(f"Not enough screenshots for video (need >=2, found {len(screenshots)} for job {job_id})")
         return None
 
     video_dir = ARTIFACTS_DIR / "videos"
@@ -153,7 +160,7 @@ def generate_video(job_id: str, logger: logging.Logger) -> Path | None:
     video_path = video_dir / f"job_{job_id}.mp4"
 
     # Create a temporary concat list file
-    list_file = video_dir / "concat_list.txt"
+    list_file = video_dir / f"concat_list_{job_id}.txt"
     try:
         with list_file.open("w") as f:
             for shot in screenshots:
@@ -175,7 +182,7 @@ def generate_video(job_id: str, logger: logging.Logger) -> Path | None:
             str(video_path)
         ]
         result = subprocess.run(cmd, check=True, capture_output=True, text=True)
-        logger.info(f"Video generated: {video_path}")
+        logger.info(f"Video generated: {video_path} ({len(screenshots)} frames)")
         if result.stderr:
             logger.debug(f"ffmpeg stderr: {result.stderr[:500]}")
         return video_path
@@ -199,6 +206,7 @@ def run_job(task: str) -> dict:
     Always returns a dict. Sets success=False if the agent logic raises.
     Includes duration_seconds for observability.
     Writes a machine-readable result.json for easy indexing by orchestrators.
+    Screenshots and video are isolated by job_id.
     """
     # Unique job ID per run (not fixed at import)
     job_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -244,7 +252,10 @@ def run_job(task: str) -> dict:
 
     duration = round(time.perf_counter() - start_time, 3)
     video = generate_video(job_id, logger)
-    screenshots = list((ARTIFACTS_DIR / "screenshots").glob("*"))
+
+    # Only collect screenshots that belong to this job
+    screenshot_dir = ARTIFACTS_DIR / "screenshots"
+    screenshots = list(screenshot_dir.glob(f"{job_id}_*"))
 
     result = {
         "task": task,
@@ -255,6 +266,7 @@ def run_job(task: str) -> dict:
         "demo_output": str(output_path) if output_path.exists() else None,
         "success": success,
         "duration_seconds": duration,
+        "artifacts_dir": str(ARTIFACTS_DIR),
     }
     if error_msg:
         result["error"] = error_msg
