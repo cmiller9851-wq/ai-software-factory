@@ -16,11 +16,13 @@ Artifacts (logs, screenshots, optional video, machine-readable result.json) land
 Override the root with the `ONE_JOB_ARTIFACTS_DIR` environment variable.
 Log level can be set with `ONE_JOB_LOG_LEVEL` (default INFO).
 
-Each job result includes `duration_seconds` for basic observability and a `results/job_<id>.json` file for easy indexing by orchestrators.
+Each job result includes `duration_seconds` and `artifacts_dir` for basic observability, plus a `results/job_<id>.json` file for easy indexing by orchestrators.
+
+Screenshots and videos are isolated by job ID (filenames are prefixed with the job_id) so concurrent or sequential runs never mix artifacts.
 
 ## Structure
 
-- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking, per-run job IDs, result.json)
+- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder with job_id isolation, exception-safe run, video, duration tracking, per-run job IDs, result.json)
 - `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries, summary, and failed_jobs helper)
 - `tests/` — unit tests for the agent helpers and job queue
 
