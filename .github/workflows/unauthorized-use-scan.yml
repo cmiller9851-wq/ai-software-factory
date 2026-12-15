@@ -13,4 +13,4 @@ jobs:
       - name: Run calibrated scan
         run: python orchestrator/scheduled_scan.py
       - name: Confirm email update target
-        run: echo "Email update target: cmiller9851@gmail.com"
+        run: 'echo "Email update target: cmiller9851@gmail.com"'
