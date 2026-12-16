@@ -15,12 +15,13 @@ python -m unittest tests/test_one_job.py tests/test_job_queue.py -v
 Artifacts (logs, screenshots, optional video, machine-readable result.json) land in `artifacts/` by default.
 Override the root with the `ONE_JOB_ARTIFACTS_DIR` environment variable.
 Log level can be set with `ONE_JOB_LOG_LEVEL` (default INFO).
+Optional soft max duration (seconds) via `ONE_JOB_MAX_DURATION` — logs a warning and sets `exceeded_max_duration` if the job runs longer (does not hard-kill).
 
-Each job result includes `duration_seconds` for basic observability and a `results/job_<id>.json` file for easy indexing by orchestrators.
+Each job result includes `duration_seconds` for basic observability, lightweight runtime context (`python_version`, `hostname`, `platform`, `artifacts_dir`), and a `results/job_<id>.json` file for easy indexing by orchestrators.
 
 ## Structure
 
-- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking, per-run job IDs, result.json)
+- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking, per-run job IDs, result.json, runtime context, soft max-duration)
 - `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries, summary, and failed_jobs helper)
 - `tests/` — unit tests for the agent helpers and job queue
 

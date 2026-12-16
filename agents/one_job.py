@@ -17,6 +17,8 @@ Improvements:
 - Job duration tracking (duration_seconds in result + logs)
 - Per-run unique job_id (not fixed at import time)
 - Machine-readable result.json written for each job (easy for orchestrators to index)
+- Runtime context (python_version, hostname, platform, artifacts_dir) in every result
+- Soft max-duration warning via ONE_JOB_MAX_DURATION env var
 """
 
 import argparse
@@ -24,7 +26,10 @@ import base64
 import json
 import logging
 import os
+import platform
+import socket
 import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -48,6 +53,20 @@ class JobIdFilter(logging.Filter):
     def filter(self, record):
         record.job_id = self.job_id
         return True
+
+
+def _runtime_context() -> dict:
+    """Collect lightweight runtime context for observability."""
+    try:
+        hostname = socket.gethostname()
+    except Exception:
+        hostname = "unknown"
+    return {
+        "python_version": sys.version.split()[0],
+        "hostname": hostname,
+        "platform": platform.platform(),
+        "artifacts_dir": str(ARTIFACTS_DIR),
+    }
 
 
 def _setup_logging(job_id: str) -> tuple[logging.Logger, Path]:
@@ -108,6 +127,7 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
         if len(written) < 50:
             raise ValueError(f"PNG too small ({len(written)} bytes)")
         # Embed a tiny metadata comment in a sidecar for debugging
+        ctx = _runtime_context()
         meta = screenshot_dir / f"{name}_{timestamp}.txt"
         meta.write_text(
             f"Screenshot placeholder for '{name}'\n"
@@ -116,6 +136,10 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
             f"Unix: {timestamp}\n"
             f"Size: {len(written)} bytes\n"
             f"Path: {path}\n"
+            f"Python: {ctx['python_version']}\n"
+            f"Hostname: {ctx['hostname']}\n"
+            f"Platform: {ctx['platform']}\n"
+            f"Artifacts: {ctx['artifacts_dir']}\n"
             f"Note: Replace with real desktop capture in production.\n"
             f"PNG magic verified: yes\n"
         )
@@ -199,10 +223,27 @@ def run_job(task: str) -> dict:
     Always returns a dict. Sets success=False if the agent logic raises.
     Includes duration_seconds for observability.
     Writes a machine-readable result.json for easy indexing by orchestrators.
+    Includes lightweight runtime context (python_version, hostname, platform, artifacts_dir).
     """
     # Unique job ID per run (not fixed at import)
     job_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     logger, log_file = _setup_logging(job_id)
+
+    ctx = _runtime_context()
+    logger.info(
+        f"Runtime context: python={ctx['python_version']} "
+        f"host={ctx['hostname']} platform={ctx['platform'][:60]}..."
+    )
+
+    # Optional soft max duration (seconds). Logs a warning if exceeded; does not hard-kill.
+    max_duration_env = os.environ.get("ONE_JOB_MAX_DURATION")
+    max_duration = None
+    if max_duration_env:
+        try:
+            max_duration = float(max_duration_env)
+            logger.info(f"Soft max duration set to {max_duration}s")
+        except ValueError:
+            logger.warning(f"Invalid ONE_JOB_MAX_DURATION={max_duration_env!r}; ignoring")
 
     start_time = time.perf_counter()
     logger.info(f"Starting job: {task}")
@@ -211,6 +252,7 @@ def run_job(task: str) -> dict:
     success = True
     error_msg = None
     output_path = ARTIFACTS_DIR / "demo_output.md"
+    exceeded_max = False
 
     try:
         # === YOUR AGENT LOGIC GOES HERE ===
@@ -243,6 +285,12 @@ def run_job(task: str) -> dict:
         take_screenshot("error", job_id, logger)
 
     duration = round(time.perf_counter() - start_time, 3)
+    if max_duration is not None and duration > max_duration:
+        exceeded_max = True
+        logger.warning(
+            f"Job duration {duration}s exceeded soft max {max_duration}s"
+        )
+
     video = generate_video(job_id, logger)
     screenshots = list((ARTIFACTS_DIR / "screenshots").glob("*"))
 
@@ -255,9 +303,16 @@ def run_job(task: str) -> dict:
         "demo_output": str(output_path) if output_path.exists() else None,
         "success": success,
         "duration_seconds": duration,
+        "python_version": ctx["python_version"],
+        "hostname": ctx["hostname"],
+        "platform": ctx["platform"],
+        "artifacts_dir": ctx["artifacts_dir"],
     }
     if error_msg:
         result["error"] = error_msg
+    if exceeded_max:
+        result["exceeded_max_duration"] = True
+        result["max_duration_seconds"] = max_duration
 
     # Write machine-readable result for orchestrators
     results_dir = ARTIFACTS_DIR / "results"

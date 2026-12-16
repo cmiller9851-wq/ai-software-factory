@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import json
+import sys
 
 # Import after potential path setup
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agents.one_job import take_screenshot, generate_video, MINIMAL_PNG, run_job
@@ -40,12 +40,14 @@ class TestOneJob(unittest.TestCase):
         self.assertEqual(path.suffix, ".png")
         data = path.read_bytes()
         self.assertEqual(data, MINIMAL_PNG)
-        # Metadata sidecar should exist
+        # Metadata sidecar should exist and include runtime context
         meta = path.with_suffix(".txt")
         self.assertTrue(meta.exists())
         content = meta.read_text()
         self.assertIn("test_shot", content)
         self.assertIn("testjob123", content)
+        self.assertIn("Python:", content)
+        self.assertIn("Hostname:", content)
 
     def test_generate_video_no_ffmpeg(self):
         import logging
@@ -69,7 +71,11 @@ class TestOneJob(unittest.TestCase):
         """run_job should produce a result dict with required keys and a demo output file."""
         result = run_job("unit-test-task")
         self.assertIsInstance(result, dict)
-        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output", "success", "duration_seconds"):
+        for key in (
+            "task", "job_id", "log", "screenshots", "video", "demo_output",
+            "success", "duration_seconds", "python_version", "hostname",
+            "platform", "artifacts_dir",
+        ):
             self.assertIn(key, result)
         self.assertEqual(result["task"], "unit-test-task")
         self.assertTrue(result["success"])
@@ -84,6 +90,11 @@ class TestOneJob(unittest.TestCase):
         self.assertIn(result["job_id"], content)
         self.assertIsInstance(result["duration_seconds"], (int, float))
         self.assertGreaterEqual(result["duration_seconds"], 0)
+        # Runtime context present and reasonable
+        self.assertTrue(result["python_version"])
+        self.assertTrue(result["hostname"])
+        self.assertTrue(result["platform"])
+        self.assertIn("artifacts", result["artifacts_dir"])
         mock_sleep.assert_called()
 
         # result.json should exist and match
@@ -94,6 +105,8 @@ class TestOneJob(unittest.TestCase):
         self.assertEqual(loaded["task"], "unit-test-task")
         self.assertEqual(loaded["job_id"], result["job_id"])
         self.assertTrue(loaded["success"])
+        self.assertIn("python_version", loaded)
+        self.assertIn("hostname", loaded)
 
     @patch("agents.one_job.time.sleep", side_effect=RuntimeError("simulated agent failure"))
     def test_run_job_handles_exceptions(self, mock_sleep):
@@ -108,10 +121,25 @@ class TestOneJob(unittest.TestCase):
         self.assertGreaterEqual(len(result["screenshots"]), 1)
         self.assertIn("duration_seconds", result)
         self.assertGreaterEqual(result["duration_seconds"], 0)
+        # Context still present on failure
+        self.assertIn("python_version", result)
+        self.assertIn("hostname", result)
 
         # result.json still written on failure
         self.assertIn("result_json", result)
         self.assertTrue(Path(result["result_json"]).exists())
+
+    @patch("agents.one_job.time.sleep")
+    def test_run_job_soft_max_duration_flag(self, mock_sleep):
+        """When ONE_JOB_MAX_DURATION is set very low, the exceeded flag is recorded."""
+        os.environ["ONE_JOB_MAX_DURATION"] = "0.01"
+        try:
+            result = run_job("slow-ish-task")
+            self.assertIn("exceeded_max_duration", result)
+            self.assertTrue(result["exceeded_max_duration"])
+            self.assertIn("max_duration_seconds", result)
+        finally:
+            os.environ.pop("ONE_JOB_MAX_DURATION", None)
 
 
 if __name__ == "__main__":
