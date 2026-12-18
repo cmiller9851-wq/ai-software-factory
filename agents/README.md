@@ -15,6 +15,7 @@ The starter template for a single coding job. Features:
 - Job duration tracking (`duration_seconds` in the result dict and logs)
 - Per-run unique `job_id` (generated at the start of each call, not at import time)
 - Machine-readable `results/job_<id>.json` written for every job (success or failure) so orchestrators can index artifacts without parsing logs
+- `started_at` / `finished_at` ISO timestamps on every result for better observability
 - Clear artifact reporting (logs, screenshots, optional video, demo output, result.json)
 
 ### Extending

@@ -22,6 +22,7 @@ Each run drops artifacts under `artifacts/`.
 
 - `summary()` — compact status (counts, success rate, attempts, optional average duration)
 - `failed_jobs()` — list of results where success is False (for inspection or re-enqueue)
+- `requeue_failed()` — re-enqueue the task strings from currently failed results (returns count)
 
 ```python
 from orchestrator.job_queue import SimpleJobQueue
@@ -34,6 +35,7 @@ results = q.run_all()
 print(q.summary())
 # {'total_jobs': 2, 'succeeded': 2, 'failed': 0, 'success_rate': 1.0, 'total_attempts': 2, 'pending': 0, 'avg_duration_seconds': ...}
 print(q.failed_jobs())  # []
+# q.requeue_failed()  # re-enqueue any failures
 ```
 
 This is intentionally simple (no persistence, no isolation, no parallelism).
