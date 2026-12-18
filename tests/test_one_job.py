@@ -69,7 +69,8 @@ class TestOneJob(unittest.TestCase):
         """run_job should produce a result dict with required keys and a demo output file."""
         result = run_job("unit-test-task")
         self.assertIsInstance(result, dict)
-        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output", "success", "duration_seconds"):
+        for key in ("task", "job_id", "log", "screenshots", "video", "demo_output",
+                    "success", "duration_seconds", "started_at", "finished_at"):
             self.assertIn(key, result)
         self.assertEqual(result["task"], "unit-test-task")
         self.assertTrue(result["success"])
@@ -84,6 +85,9 @@ class TestOneJob(unittest.TestCase):
         self.assertIn(result["job_id"], content)
         self.assertIsInstance(result["duration_seconds"], (int, float))
         self.assertGreaterEqual(result["duration_seconds"], 0)
+        # timestamps present and look like ISO
+        self.assertIn("T", result["started_at"])
+        self.assertIn("T", result["finished_at"])
         mock_sleep.assert_called()
 
         # result.json should exist and match
@@ -94,6 +98,8 @@ class TestOneJob(unittest.TestCase):
         self.assertEqual(loaded["task"], "unit-test-task")
         self.assertEqual(loaded["job_id"], result["job_id"])
         self.assertTrue(loaded["success"])
+        self.assertIn("started_at", loaded)
+        self.assertIn("finished_at", loaded)
 
     @patch("agents.one_job.time.sleep", side_effect=RuntimeError("simulated agent failure"))
     def test_run_job_handles_exceptions(self, mock_sleep):
@@ -108,6 +114,8 @@ class TestOneJob(unittest.TestCase):
         self.assertGreaterEqual(len(result["screenshots"]), 1)
         self.assertIn("duration_seconds", result)
         self.assertGreaterEqual(result["duration_seconds"], 0)
+        self.assertIn("started_at", result)
+        self.assertIn("finished_at", result)
 
         # result.json still written on failure
         self.assertIn("result_json", result)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the orchestrator job queue (retry + success flags + summary + failed_jobs)."""
+"""Unit tests for the orchestrator job queue (retry + success flags + summary + failed_jobs + requeue)."""
 
 import unittest
 from unittest.mock import Mock
@@ -97,6 +97,21 @@ class TestSimpleJobQueue(unittest.TestCase):
         failed = q.failed_jobs()
         self.assertEqual(len(failed), 2)
         self.assertTrue(all(not r.get("success", True) for r in failed))
+
+    def test_requeue_failed(self):
+        runner = Mock(side_effect=[
+            {"success": True, "task": "ok"},
+            RuntimeError("boom"),
+        ])
+        q = SimpleJobQueue(runner=runner, max_retries=0)
+        q.enqueue("ok-task")
+        q.enqueue("bad-task")
+        q.run_all()
+        self.assertEqual(q.pending(), 0)
+        self.assertEqual(len(q.failed_jobs()), 1)
+        requeued = q.requeue_failed()
+        self.assertEqual(requeued, 1)
+        self.assertEqual(q.pending(), 1)
 
 
 if __name__ == "__main__":
