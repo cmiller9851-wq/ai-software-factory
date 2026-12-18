@@ -11,6 +11,7 @@ Improvements:
 - Structured logging of queue depth
 - Compact summary() method for success rate and attempt counts
 - failed_jobs() helper to retrieve failed results for inspection or re-enqueue
+- requeue_failed() helper to re-enqueue tasks from failed results
 """
 
 from collections import deque
@@ -97,6 +98,24 @@ class SimpleJobQueue:
         Useful for inspection, alerting, or re-enqueuing failed tasks.
         """
         return [r for r in self.results if not r.get("success", True)]
+
+    def requeue_failed(self) -> int:
+        """Re-enqueue the task strings from all currently failed results.
+
+        Returns the number of tasks re-enqueued. Does not clear the failed
+        results; callers can inspect them before or after. Useful for simple
+        retry loops in the factory.
+        """
+        failed = self.failed_jobs()
+        count = 0
+        for r in failed:
+            task = r.get("task")
+            if task:
+                self.enqueue(task)
+                count += 1
+        if count:
+            logger.info(f"Re-enqueued {count} failed task(s)")
+        return count
 
     def summary(self) -> dict:
         """Return a compact status summary of completed jobs.
