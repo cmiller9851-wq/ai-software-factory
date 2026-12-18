@@ -1,5 +1,9 @@
 name: Unauthorized Use Scan
 
+permissions:
+  contents: read
+
+
 on:
   schedule:
     - cron: '0 12 * * *'  # 12:00 UTC = 07:00 EST daily
