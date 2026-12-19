@@ -19,6 +19,7 @@ Improvements:
 - Machine-readable result.json written for each job (easy for orchestrators to index)
 - started_at / finished_at ISO timestamps on every result for observability
 - Fleet observability: hostname and python_version included in every result
+- JobIdFilter is defensive (defaults job_id so helpers can be called standalone)
 """
 
 import argparse
@@ -45,13 +46,18 @@ ARTIFACTS_DIR = Path(os.environ.get("ONE_JOB_ARTIFACTS_DIR", "artifacts")).resol
 
 
 class JobIdFilter(logging.Filter):
-    """Inject current job_id into every log record."""
-    def __init__(self, job_id: str):
+    """Inject current job_id into every log record.
+
+    Defaults to 'none' so helpers can be called before _setup_logging
+    without causing format errors.
+    """
+    def __init__(self, job_id: str = "none"):
         super().__init__()
         self.job_id = job_id
 
     def filter(self, record):
-        record.job_id = self.job_id
+        if not hasattr(record, "job_id"):
+            record.job_id = self.job_id
         return True
 
 
@@ -99,6 +105,10 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
     - Playwright page.screenshot()
     - Pillow-based capture if available
     """
+    # Ensure the logger has a job_id attribute available for the format string
+    if not any(isinstance(f, JobIdFilter) for f in logger.filters):
+        logger.addFilter(JobIdFilter(job_id))
+
     screenshot_dir = ARTIFACTS_DIR / "screenshots"
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     timestamp = int(time.time())
@@ -149,6 +159,9 @@ def generate_video(job_id: str, logger: logging.Logger) -> Path | None:
 
     Uses the concat demuxer so arbitrary filenames work.
     """
+    if not any(isinstance(f, JobIdFilter) for f in logger.filters):
+        logger.addFilter(JobIdFilter(job_id))
+
     screenshot_dir = ARTIFACTS_DIR / "screenshots"
     screenshots = sorted(screenshot_dir.glob("*.png"))
     if len(screenshots) < 2:
