@@ -15,9 +15,10 @@ Improvements:
 - Better error handling and artifact reporting
 - Richer metadata sidecar on screenshots for easier debugging
 - Job duration tracking (duration_seconds in result + logs)
-- Per-run unique job_id (not fixed at import time)
+- Per-run unique job_id (datetime + short UUID, not fixed at import time)
 - Machine-readable result.json written for each job (easy for orchestrators to index)
 - started_at / finished_at ISO timestamps on every result for observability
+- Fleet observability: hostname and python_version included in every result
 """
 
 import argparse
@@ -25,8 +26,11 @@ import base64
 import json
 import logging
 import os
+import platform
+import socket
 import subprocess
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -117,6 +121,8 @@ def take_screenshot(name: str, job_id: str, logger: logging.Logger) -> Path | No
             f"Unix: {timestamp}\n"
             f"Size: {len(written)} bytes\n"
             f"Path: {path}\n"
+            f"Hostname: {socket.gethostname()}\n"
+            f"Python: {platform.python_version()}\n"
             f"Note: Replace with real desktop capture in production.\n"
             f"PNG magic verified: yes\n"
         )
@@ -201,9 +207,11 @@ def run_job(task: str) -> dict:
     Includes duration_seconds for observability.
     Writes a machine-readable result.json for easy indexing by orchestrators.
     Includes started_at / finished_at ISO timestamps.
+    Adds hostname and python_version for fleet-level observability.
     """
-    # Unique job ID per run (not fixed at import)
-    job_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    # Unique job ID per run: timestamp + short UUID to avoid collisions in concurrent fleets
+    short_id = uuid.uuid4().hex[:6]
+    job_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f") + f"_{short_id}"
     logger, log_file = _setup_logging(job_id)
 
     started_at = datetime.now(timezone.utc).isoformat()
@@ -261,6 +269,8 @@ def run_job(task: str) -> dict:
         "duration_seconds": duration,
         "started_at": started_at,
         "finished_at": finished_at,
+        "hostname": socket.gethostname(),
+        "python_version": platform.python_version(),
     }
     if error_msg:
         result["error"] = error_msg
@@ -279,6 +289,7 @@ def run_job(task: str) -> dict:
     logger.info(
         f"Job finished. success={success}, duration={duration}s, "
         f"started_at={started_at}, finished_at={finished_at}, "
+        f"hostname={result['hostname']}, python={result['python_version']}, "
         f"artifacts: log={log_file.name}, screenshots={len(screenshots)}, video={'yes' if video else 'no'}"
     )
     return result

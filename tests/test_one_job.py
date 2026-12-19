@@ -46,6 +46,8 @@ class TestOneJob(unittest.TestCase):
         content = meta.read_text()
         self.assertIn("test_shot", content)
         self.assertIn("testjob123", content)
+        self.assertIn("Hostname:", content)
+        self.assertIn("Python:", content)
 
     def test_generate_video_no_ffmpeg(self):
         import logging
@@ -70,11 +72,14 @@ class TestOneJob(unittest.TestCase):
         result = run_job("unit-test-task")
         self.assertIsInstance(result, dict)
         for key in ("task", "job_id", "log", "screenshots", "video", "demo_output",
-                    "success", "duration_seconds", "started_at", "finished_at"):
+                    "success", "duration_seconds", "started_at", "finished_at",
+                    "hostname", "python_version"):
             self.assertIn(key, result)
         self.assertEqual(result["task"], "unit-test-task")
         self.assertTrue(result["success"])
         self.assertTrue(result["job_id"])
+        # job_id should contain a short UUID suffix (6 hex chars after last _)
+        self.assertRegex(result["job_id"], r"_\w{6}$")
         self.assertTrue(Path(result["log"]).exists())
         self.assertGreaterEqual(len(result["screenshots"]), 1)
         # demo_output should exist
@@ -88,6 +93,10 @@ class TestOneJob(unittest.TestCase):
         # timestamps present and look like ISO
         self.assertIn("T", result["started_at"])
         self.assertIn("T", result["finished_at"])
+        self.assertIsInstance(result["hostname"], str)
+        self.assertTrue(result["hostname"])
+        self.assertIsInstance(result["python_version"], str)
+        self.assertRegex(result["python_version"], r"^\d+\.\d+")
         mock_sleep.assert_called()
 
         # result.json should exist and match
@@ -100,6 +109,8 @@ class TestOneJob(unittest.TestCase):
         self.assertTrue(loaded["success"])
         self.assertIn("started_at", loaded)
         self.assertIn("finished_at", loaded)
+        self.assertIn("hostname", loaded)
+        self.assertIn("python_version", loaded)
 
     @patch("agents.one_job.time.sleep", side_effect=RuntimeError("simulated agent failure"))
     def test_run_job_handles_exceptions(self, mock_sleep):
@@ -116,6 +127,8 @@ class TestOneJob(unittest.TestCase):
         self.assertGreaterEqual(result["duration_seconds"], 0)
         self.assertIn("started_at", result)
         self.assertIn("finished_at", result)
+        self.assertIn("hostname", result)
+        self.assertIn("python_version", result)
 
         # result.json still written on failure
         self.assertIn("result_json", result)

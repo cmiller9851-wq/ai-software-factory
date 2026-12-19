@@ -17,10 +17,12 @@ Override the root with the `ONE_JOB_ARTIFACTS_DIR` environment variable.
 Log level can be set with `ONE_JOB_LOG_LEVEL` (default INFO).
 
 Each job result includes `duration_seconds`, `started_at`, and `finished_at` (ISO timestamps) for observability, plus a `results/job_<id>.json` file for easy indexing by orchestrators.
+Results also include `hostname` and `python_version` so fleets can attribute work to specific machines.
+Job IDs are unique per run (timestamp + short UUID) to avoid collisions under concurrency.
 
 ## Structure
 
-- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking, per-run job IDs, result.json, ISO timestamps)
+- `agents/one_job.py` — single-job template (structured logging, configurable level + artifact dir, validated PNG placeholder, exception-safe run, video, duration tracking, per-run unique job IDs, result.json, ISO timestamps, hostname + python_version)
 - `orchestrator/` — sketch of the multi-agent coordinator (job queue with optional retries, summary, failed_jobs helper, and requeue_failed)
 - `tests/` — unit tests for the agent helpers and job queue
 
